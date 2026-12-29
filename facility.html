@@ -403,6 +403,7 @@ function render(){
         .bindTooltip(esc(r.name)+(depthText(r)?` <span style="color:${JC[groupJudge(r)]==='#9ca3af'?'#2563eb':JC[groupJudge(r)]}">${depthText(r)}</span>`:''),{permanent:!allMode&&i<15,direction:'top',className:'lbl lbl-'+(groupJudge(r)||'none'),offset:[0,-8]}).on('click',()=>select(i,false)).addTo(resultLayer);
       bounds.push([r.lat,r.lng]);
     }else{
+      if(!isFinite(r.lat)||!isFinite(r.lng)) return; // 좌표 없는 검색 결과는 건너뜀
       L.circleMarker([r.lat,r.lng],{radius:8,color:'#fff',weight:2,fillColor:'#7c3aed',fillOpacity:1})
         .bindTooltip(esc(r.name),{permanent:i<5,direction:'top',className:'lbl kakao',offset:[0,-8]}).on('click',()=>select(i,false)).addTo(resultLayer);
       bounds.push([r.lat,r.lng]);

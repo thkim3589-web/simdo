@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>심도측정 시스템 V1.19 (Kakao)</title>
+    <title>심도측정 시스템 V1.20 (Kakao)</title>
     <!-- Tailwind CSS CDN 및 FontAwesome 아이콘 적용 -->
     <link rel="stylesheet" href="./lib/app.css">
     <link rel="stylesheet" href="./lib/fontawesome/css/fontawesome.min.css">
@@ -36,7 +36,7 @@
     <!-- 1. 상단 고정 헤더 -->
     <header class="sticky top-0 z-50 bg-white border-b border-gray-200 px-4 py-3 flex justify-between items-center shadow-sm">
         <h1 class="text-lg font-bold text-blue-600 flex items-center gap-2">
-            <i class="fa-solid fa-compass-drafting"></i> 심도측정 <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">V1.19</span>
+            <i class="fa-solid fa-compass-drafting"></i> 심도측정 <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">V1.20</span>
         </h1>
         <div class="flex items-center gap-2">
             <div class="flex items-center gap-1.5 bg-gray-100 px-3 py-1 rounded-full text-sm font-medium text-gray-700">
@@ -298,13 +298,16 @@
           </div>
           <div class="px-4 py-3 space-y-2">
             <div class="flex items-center justify-between gap-3">
-              <div><div class="text-sm font-semibold text-gray-800">기준점 보정</div><div class="text-xs text-gray-500">위치가 확실한 지점(맨홀 등)에서 GPS가 밀린 만큼을 계산해 이후 30분·1km 이내 측정에 자동 보정</div></div>
+              <div><div class="text-sm font-semibold text-gray-800">기준점 보정</div><div class="text-xs text-gray-500">위치가 확실한 지점에서 GPS가 밀린 만큼을 계산해 이후 30분·1km 이내 측정에 자동 보정. 통합기준점처럼 좌표를 아는 지점이면 <b>좌표로 보정</b>이 더 정확해요</div></div>
             </div>
             <div id="refStatus" class="text-xs bg-gray-50 border border-gray-100 rounded-lg px-3 py-2 text-gray-600"></div>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" id="refStartBtn" class="py-2.5 rounded-xl bg-purple-600 text-white text-sm font-bold"><i class="fa-solid fa-crosshairs mr-1"></i>기준점 보정 시작</button>
+              <button type="button" id="refStartBtn" class="py-2.5 rounded-xl bg-purple-600 text-white text-sm font-bold"><i class="fa-solid fa-map mr-1"></i>지도로 보정</button>
+              <button type="button" id="refCoordBtn" class="py-2.5 rounded-xl bg-purple-600 text-white text-sm font-bold"><i class="fa-solid fa-keyboard mr-1"></i>좌표로 보정</button>
+              <button type="button" id="accCheckBtn" class="py-2.5 rounded-xl text-white text-sm font-bold" style="background:#0f766e"><i class="fa-solid fa-bullseye mr-1"></i>실제 오차 확인</button>
               <button type="button" id="refClearBtn" class="py-2.5 rounded-xl border border-gray-300 text-gray-600 text-sm font-bold">보정 해제</button>
             </div>
+            <div id="accCheckBox" class="text-xs bg-gray-50 border border-gray-100 rounded-lg px-3 py-2 text-gray-600"></div>
           </div>
           <div id="fullTrackRow" style="display:none" class="px-4 py-3 space-y-2">
             <label class="flex items-center justify-between gap-3">
@@ -370,7 +373,7 @@
 
         <section class="bg-white rounded-xl border border-gray-200/80 shadow-sm divide-y divide-gray-100">
           <h3 class="px-4 pt-3 pb-2 text-xs font-bold text-gray-400 tracking-wider">앱 정보</h3>
-          <div class="flex justify-between px-4 py-3 text-sm"><span class="text-gray-600">화면 버전</span><span class="font-semibold text-gray-800" id="settingsVersion">V1.19</span></div>
+          <div class="flex justify-between px-4 py-3 text-sm"><span class="text-gray-600">화면 버전</span><span class="font-semibold text-gray-800" id="settingsVersion">V1.20</span></div>
           <div id="settingsApkRow" style="display:none" class="flex justify-between px-4 py-3 text-sm"><span class="text-gray-600">앱(APK) 버전</span><span class="font-semibold text-gray-800" id="settingsApkVer"></span></div>
           <div id="settingsUpdateRow" style="display:none" class="px-4 py-3 space-y-2">
             <button type="button" id="checkUpdateBtn" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold"><i class="fa-solid fa-rotate mr-1"></i>업데이트 확인</button>
@@ -493,7 +496,9 @@ function buildBackupData(){
     user:localStorage.getItem('depth_user_name')||'',
     judge:localStorage.getItem(JUDGE_KEY)||'',
     facilities:fac,
-    records:RecStore.get()
+    records:RecStore.get(),
+    knownPoints:(()=>{ try{ return JSON.parse(localStorage.getItem('depth_known_points')||'[]'); }catch(e){ return []; } })(),
+    accChecks:(()=>{ try{ return JSON.parse(localStorage.getItem('depth_acc_checks')||'[]'); }catch(e){ return []; } })()
   };
 }
 // APK: 저장할 때마다 다운로드/심도측정/심도측정_자동백업.json 갱신 (1.5초 모아서 한 번)
@@ -1069,7 +1074,7 @@ async function reverseGeocode(lat,lng){
 
 <script>
 /*
- * GPS 정밀 측위 로직 (V1.19)
+ * GPS 정밀 측위 로직 (V1.20)
  * 1) 예열: 앱이 열려 있는 동안 GPS를 계속 수신해 최근 샘플을 버퍼에 보관
  *    → 측정 버튼을 누르면 이미 쌓인 샘플을 활용해 보통 1~3초 안에 확정
  * 2) 평균: 이동 중 샘플·튐값 제거 후 정확도 가중평균
@@ -1106,7 +1111,7 @@ function clearRefCorrection(){ localStorage.removeItem(REF_KEY); updateRefInfo()
 // ── 정밀 측정 ──
 const PRECISE_KEY='depth_precise_sec';
 function preciseSec(){ return Number(localStorage.getItem(PRECISE_KEY)||0); }
-let measureMaxMs=8000, measurePrecise=0, refMode=false;
+let measureMaxMs=8000, measurePrecise=0, refMode=false, knownMode=null; // knownMode: {lat,lng,name,purpose:'ref'|'check'}
 
 // ── 기준점 보정 ──
 const REF_KEY='depth_refcorr', REF_TTL_MS=30*60*1000, REF_RANGE_M=1000;
@@ -1295,8 +1300,9 @@ function updateGpsStatus(){
 }
 
 // 측정 전 실시간(예열) 상태 표시
+let gpsStatusHold=0;   // 보정·오차 확인 결과를 잠시 보여주는 동안 실시간 표시로 덮지 않음
 function showLiveStatus(){
- if(gpsMeasuring||currentAcc) return;
+ if(gpsMeasuring||currentAcc||Date.now()<gpsStatusHold) return;
  const s=document.getElementById('gpsStatus');
  if(!s) return;
  const last=gpsBuffer[gpsBuffer.length-1];
@@ -1314,29 +1320,40 @@ function gpsDistanceMeters(lat1,lng1,lat2,lng2){
 }
 
 // 튐값 제거 후 가중평균. 정확도는 '평균 효과'를 과장하지 않도록 보수적으로 추정
+const median=a=>{ const b=a.slice().sort((x,y)=>x-y); return b.length?b[Math.floor(b.length/2)]:NaN; };
+// 걸러낸 결과가 너무 적으면(3개 미만) 거르기 전 것을 그대로 씀
+const keepIf=(arr,fn)=>{ const k=arr.filter(fn); return k.length>=3?k:arr; };
 function computeWeightedPosition(samples){
  if(!samples.length) return null;
- const best=Math.min(...samples.map(s=>s.accuracy));
- // 정확도가 가장 좋은 샘플보다 크게 나쁜 샘플은 제외
- let pool=samples.filter(s=>s.accuracy<=Math.max(best*2,best+3));
- const lats=pool.map(s=>s.lat).sort((a,b)=>a-b);
- const lngs=pool.map(s=>s.lng).sort((a,b)=>a-b);
- const medLat=lats[Math.floor(lats.length/2)], medLng=lngs[Math.floor(lngs.length/2)];
- let used=pool.filter(s=>gpsDistanceMeters(s.lat,s.lng,medLat,medLng)<=Math.max(s.accuracy*1.5,3));
- if(!used.length) used=pool;
+ let pool=samples;
+ // ① 위성 수가 갑자기 줄어든 순간(건물·나무에 가림)의 샘플 제외
+ const sats=pool.map(s=>s.sats).filter(v=>v>0);
+ if(sats.length>=5){ const th=Math.max(4,Math.round(Math.max(...sats)*0.7)); pool=keepIf(pool,s=>!(s.sats>0)||s.sats>=th); }
+ // ② 정확도가 가장 좋은 샘플·중간값보다 크게 나쁜 샘플 제외
+ const best=Math.min(...pool.map(s=>s.accuracy)), medAcc=median(pool.map(s=>s.accuracy));
+ pool=keepIf(pool,s=>s.accuracy<=Math.max(best*2,best+3) && (pool.length<5 || s.accuracy<=medAcc*1.5));
+ // ③ 위치가 무리에서 벗어난 샘플(반사파로 튄 값) 제외: 중간 위치에서의 거리로 판단
+ const medLat=median(pool.map(s=>s.lat)), medLng=median(pool.map(s=>s.lng));
+ const dist=pool.map(s=>gpsDistanceMeters(s.lat,s.lng,medLat,medLng));
+ const mad=median(dist)*1.4826;
+ let used=pool.filter((s,i)=>dist[i]<=Math.max(s.accuracy*1.5,3) && (pool.length<8 || dist[i]<=Math.max(3*mad,1.5)));
+ if(used.length<3) used=pool;
+ // ④ L1+L5 두 주파수로 계산된 샘플은 반사에 강하므로 더 믿음
+ const l5n=used.filter(s=>s.l5).length, l5w=(l5n>=3 && l5n<used.length)?2:1;
 
  let sumW=0,sumLat=0,sumLng=0;
- used.forEach(s=>{const w=1/(s.accuracy*s.accuracy); sumW+=w; sumLat+=s.lat*w; sumLng+=s.lng*w;});
+ used.forEach(s=>{const w=(s.l5?l5w:1)/(s.accuracy*s.accuracy); sumW+=w; sumLat+=s.lat*w; sumLng+=s.lng*w;});
  const lat=sumLat/sumW, lng=sumLng/sumW;
 
  // GPS 오차는 몇 초 사이에 거의 같은 방향으로 유지되므로 평균해도 크게 줄지 않음.
  // → 개선폭을 최대 √3배로 제한하고, 샘플들이 흩어진 정도(spread)보다 작게 표시하지 않음
- const typical=Math.sqrt(used.length/sumW);
+ let sumW0=0; used.forEach(s=>{ sumW0+=1/(s.accuracy*s.accuracy); });
+ const typical=Math.sqrt(used.length/sumW0);
  let spread=0;
  used.forEach(s=>{const d=gpsDistanceMeters(s.lat,s.lng,lat,lng); spread+=d*d/(s.accuracy*s.accuracy);});
- spread=Math.sqrt(spread/sumW);
+ spread=Math.sqrt(spread/sumW0);
  const acc=Math.max(typical/Math.sqrt(Math.min(used.length,3)),spread,1);
- return {lat,lng,accuracy:Math.round(acc*10)/10,count:used.length};
+ return {lat,lng,accuracy:Math.round(acc*10)/10,count:used.length,total:samples.length};
 }
 
 // ── 예열: 백그라운드 연속 수신 ──
@@ -1346,8 +1363,10 @@ let gnss={used:0,visible:0,l5:'unknown',l5used:false,gpsOn:true};
 const hasNative=()=>!!(window.SimdoAndroid&&window.SimdoAndroid.startGps);
 
 function onGpsSample(lat,lng,acc,speed){
- gpsBuffer.push({lat,lng,accuracy:acc||50,speed,t:Date.now()});
- const cut=Date.now()-GPS_BUFFER_MS;
+ const chip=gpsSource==='chip';
+ gpsBuffer.push({lat,lng,accuracy:acc||50,speed,t:Date.now(),sats:chip&&gnss.used?gnss.used:null,l5:chip&&!!gnss.l5used});
+ // 정밀 측정 중에는 측정 시작 이후 샘플을 모두 보관 (예전에는 15초만 남아 60초 측정도 마지막 15초만 평균했음)
+ const cut=(gpsMeasuring&&measurePrecise)?Math.min(Date.now()-GPS_BUFFER_MS,gpsMeasureStart-GPS_WINDOW_MS):Date.now()-GPS_BUFFER_MS;
  while(gpsBuffer.length&&gpsBuffer[0].t<cut) gpsBuffer.shift();
  if(gpsMeasuring) checkMeasureDone(); else showLiveStatus();
  updateGapInfo();
@@ -1446,7 +1465,7 @@ function checkMeasureDone(){
  const r=samples.length?computeWeightedPosition(samples):null;
  if(s){
    const sec=Math.max(0,Math.ceil((measureMaxMs-elapsed)/1000));
-   if(measurePrecise) s.innerHTML=`${refMode?'기준점 ':''}정밀 측정 중 · 움직이지 마세요 <b>${sec}초</b>`+(r?` <span style="font-weight:500;color:#64748b">(±${r.accuracy}m · 샘플 ${samples.length}개)</span>`:'');
+   if(measurePrecise) s.innerHTML=`${knownMode?(knownMode.purpose==='check'?'오차 확인 ':'기준점 '):refMode?'기준점 ':''}정밀 측정 중 · 움직이지 마세요 <b>${sec}초</b>`+(r?` <span style="font-weight:500;color:#64748b">(±${r.accuracy}m · 샘플 ${samples.length}개)</span>`:'');
    else s.innerHTML=r?`측정 중 ±${r.accuracy}m · 샘플 ${samples.length}개 (최대 ${sec}초)`:`위성 신호 수신 중... (최대 ${sec}초)`;
    s.style.color=measurePrecise?'#7c3aed':'#2563eb';
  }
@@ -1472,6 +1491,7 @@ async function finalizeGps(){
  const r=computeWeightedPosition(samples);
  currentPrecise=measurePrecise;
  if(refMode){ refMode=false; finishRefMeasure(r); return; }
+ if(knownMode){ const k=knownMode; knownMode=null; finishKnownMeasure(r,k); return; }
  currentRaw={lat:r.lat,lng:r.lng};
  currentRef=refActiveFor(r.lat,r.lng);
  if(currentRef){ const o=offsetLatLng(r.lat,r.lng,currentRef.dn,currentRef.de); r.lat=o.lat; r.lng=o.lng; }
@@ -1490,6 +1510,7 @@ function startGpsCollection(opt){
  if(!hasNative() && !navigator.geolocation){ showToast('이 기기는 GPS 기능을 지원하지 않습니다.','error'); return; }
  opt=opt||{};
  refMode=!!opt.ref;
+ knownMode=opt.known||null;
  measurePrecise=opt.sec!=null?opt.sec:preciseSec();
  measureMaxMs=measurePrecise?measurePrecise*1000:GPS_MAX_MS;
  currentRaw=null; currentRef=null; currentPrecise=0;
@@ -1765,7 +1786,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       const d=Math.hypot(dn,de);
       if(d>30 && !confirm(`GPS 위치와 지정한 위치가 ${d.toFixed(1)}m 차이 납니다.\n보통 10m 이내입니다. 위치를 잘못 맞춘 것 같으면 [취소]를 누르세요.\n그대로 적용할까요?`)){ resetGpsFix(); return; }
       localStorage.setItem(REF_KEY,JSON.stringify({dn:Math.round(dn*10)/10,de:Math.round(de*10)/10,lat:c.lat,lng:c.lng,acc:refRaw.acc,time:Date.now()}));
-      resetGpsFix(); updateRefInfo();
+      resetGpsFix(); updateRefInfo(); gpsStatusHold=Date.now()+20000;
       const s=document.getElementById('gpsStatus'); if(s){ s.innerHTML=`기준점 보정 설정 완료 · 이후 측정을 <b>${refText(refCorr())}</b> 이동`; s.style.color='#7c3aed'; }
       showToast(`기준점 보정 적용: ${refText(refCorr())} (30분, 1km 이내)`,'success');
       return;
@@ -2029,6 +2050,199 @@ function exportGis(data){
   showToast(`GIS 업로드 양식 ${aoa.length-1}건 저장`+(noCoord?` (좌표 없는 ${noCoord}건 제외)`:''), noCoord?'warn':'success');
 }
 document.addEventListener('DOMContentLoaded',()=>{ document.getElementById('gisExportBtn').onclick=exportGis; });
+</script>
+<script>
+/* ── 좌표를 아는 기준점: 좌표로 보정 · 실제 오차 확인 ──
+ * 통합기준점·측량 좌표 위에 서서 정밀 측정 → GPS가 실제보다 얼마나 밀렸는지 계산
+ *  - 'ref'  : 그 차이로 기준점 보정 (이후 30분·1km 이내 측정에 적용)
+ *  - 'check': 보정하지 않고 실제 오차만 기록 (보정 중이면 보정 후 오차도 함께)
+ */
+const KNOWN_PTS_KEY='depth_known_points', ACC_LOG_KEY='depth_acc_checks', KNOWN_FMT_KEY='depth_known_fmt';
+const KNOWN_MIN_SEC=30;
+function knownPts(){ try{ return JSON.parse(localStorage.getItem(KNOWN_PTS_KEY)||'[]'); }catch(e){ return []; } }
+function accLog(){ try{ return JSON.parse(localStorage.getItem(ACC_LOG_KEY)||'[]'); }catch(e){ return []; } }
+function saveAccLog(a){ try{ localStorage.setItem(ACC_LOG_KEY,JSON.stringify(a.slice(-500))); }catch(e){} }
+
+// '35 52 17.04', '35°52′17.04″', '35-52-17.04', '355217.04'(도분초 붙여쓰기 X) 등
+function parseDMS(str){
+  const t=String(str||'').trim(); if(!t) return NaN;
+  const nums=t.replace(/[°˚º'′’"″”:,\-]/g,' ').trim().split(/\s+/).map(Number);
+  if(nums.some(isNaN)) return NaN;
+  if(nums.length===1) return nums[0];
+  const [d,m=0,s=0]=nums;
+  if(m<0||m>=60||s<0||s>=60) return NaN;
+  return d+m/60+s/3600;
+}
+function knownFromForm(){
+  const v=id=>document.getElementById(id).value.trim();
+  const fmt=v('kpFmt');
+  let lat,lng;
+  if(fmt==='deg'){ lat=parseFloat(v('kpLat')); lng=parseFloat(v('kpLng')); }
+  else if(fmt==='dms'){ lat=parseDMS(v('kpLat')); lng=parseDMS(v('kpLng')); }
+  else{
+    const X=parseFloat(v('kpLat').replace(/,/g,'')), Y=parseFloat(v('kpLng').replace(/,/g,''));   // X=북, Y=동 (측량 표기)
+    if(isNaN(X)||isNaN(Y)) return {err:'X(북)·Y(동) 좌표를 숫자로 넣어 주세요.'};
+    if(X<100000||X>800000||Y<0||Y>500000) return {err:'TM 좌표 범위가 맞지 않습니다. X(북)는 보통 30만~70만, Y(동)는 10만~30만 정도예요. X와 Y가 바뀌지 않았는지 확인하세요.'};
+    const g=TMC.fromTM(Y,X,Number(v('kpZone'))); lat=g&&g.lat; lng=g&&g.lng;
+  }
+  if(!(lat>=33&&lat<=39)||!(lng>=124&&lng<=132)) return {err:'좌표가 국내 범위를 벗어났습니다. 위도는 33~39, 경도는 124~132 사이여야 해요. 형식이 맞는지 확인하세요.'};
+  return {lat,lng};
+}
+function openKnownPoint(purpose){
+  let m=document.getElementById('knownModal');
+  if(!m){
+    m=document.createElement('div'); m.id='knownModal';
+    m.style.cssText='position:fixed;inset:0;z-index:10004;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center';
+    const inp='width:100%;border:1px solid #d1d5db;border-radius:10px;padding:9px 11px;font-size:15px;background:#fff';
+    m.innerHTML=`
+<div style="background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px 20px;max-height:92vh;overflow:auto">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b id="kpTitle" style="font-size:17px;flex:1"></b>
+    <button type="button" id="kpX" style="font-size:22px;color:#6b7280;background:none;border:0">✕</button></div>
+  <div id="kpGuide" style="font-size:12.5px;color:#475569;line-height:1.55;background:#f8fafc;border-radius:10px;padding:9px 11px;margin-bottom:10px"></div>
+  <div id="kpSavedRow" style="margin-bottom:8px"><label style="font-size:12px;color:#64748b">저장된 기준점</label>
+    <select id="kpSaved" style="${inp}"></select></div>
+  <label style="font-size:12px;color:#64748b">기준점 이름 (선택)</label>
+  <input id="kpName" style="${inp};margin-bottom:8px" placeholder="예: 대구달서 통합기준점 U0123">
+  <label style="font-size:12px;color:#64748b">좌표 형식</label>
+  <select id="kpFmt" style="${inp};margin-bottom:8px">
+    <option value="deg">위도·경도 (도, 예: 35.854881)</option>
+    <option value="dms">위도·경도 (도 분 초, 예: 35 51 17.57)</option>
+    <option value="tm">TM 평면좌표 (X 북 · Y 동)</option>
+  </select>
+  <div id="kpZoneRow" style="display:none;margin-bottom:8px"><label style="font-size:12px;color:#64748b">원점</label>
+    <select id="kpZone" style="${inp}">
+      <option value="5185">서부원점 (경도 125°)</option><option value="5186">중부원점 (경도 127°)</option>
+      <option value="5187">동부원점 (경도 129°) · 대구·경북 대부분</option><option value="5188">동해원점 (경도 131°)</option>
+    </select></div>
+  <div style="display:flex;gap:8px">
+    <div style="flex:1"><label id="kpLatL" style="font-size:12px;color:#64748b"></label><input id="kpLat" inputmode="decimal" style="${inp}"></div>
+    <div style="flex:1"><label id="kpLngL" style="font-size:12px;color:#64748b"></label><input id="kpLng" inputmode="decimal" style="${inp}"></div>
+  </div>
+  <div id="kpConv" style="font-size:12px;color:#0f766e;min-height:18px;margin-top:6px"></div>
+  <div id="kpErr" style="font-size:12.5px;color:#dc2626;min-height:0;margin-top:2px"></div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button type="button" id="kpCancel" style="flex:1;padding:12px;border-radius:12px;border:1px solid #d1d5db;background:#fff;font-weight:700;color:#475569">취소</button>
+    <button type="button" id="kpGo" style="flex:2;padding:12px;border-radius:12px;border:0;color:#fff;font-weight:800"></button>
+  </div>
+</div>`;
+    document.body.appendChild(m);
+    const close=()=>{ m.style.display='none'; };
+    m.querySelector('#kpX').onclick=close; m.querySelector('#kpCancel').onclick=close;
+    const fmtSel=m.querySelector('#kpFmt');
+    const setFmt=()=>{
+      const f=fmtSel.value;
+      m.querySelector('#kpZoneRow').style.display=f==='tm'?'block':'none';
+      m.querySelector('#kpLatL').textContent=f==='tm'?'X (북쪽, m)':'위도';
+      m.querySelector('#kpLngL').textContent=f==='tm'?'Y (동쪽, m)':'경도';
+      m.querySelector('#kpLat').placeholder=f==='deg'?'35.854881':f==='dms'?'35 51 17.57':'예: 365420.12';
+      m.querySelector('#kpLng').placeholder=f==='deg'?'128.573850':f==='dms'?'128 34 25.86':'예: 151820.45';
+      try{ localStorage.setItem(KNOWN_FMT_KEY,f); }catch(e){}
+      showConv();
+    };
+    const showConv=()=>{
+      const r=(m.querySelector('#kpLat').value.trim()&&m.querySelector('#kpLng').value.trim())?knownFromForm():null;
+      m.querySelector('#kpConv').textContent=r&&!r.err?`위도 ${r.lat.toFixed(7)} · 경도 ${r.lng.toFixed(7)}`:'';
+    };
+    fmtSel.onchange=setFmt; m.querySelector('#kpZone').onchange=e=>{ try{ localStorage.setItem('depth_known_zone',e.target.value); }catch(x){} showConv(); };
+    m.querySelector('#kpLat').oninput=showConv; m.querySelector('#kpLng').oninput=showConv;
+    m.querySelector('#kpSaved').onchange=e=>{
+      const p=knownPts()[Number(e.target.value)]; if(!p) return;
+      fmtSel.value='deg'; setFmt();
+      m.querySelector('#kpName').value=p.name||''; m.querySelector('#kpLat').value=p.lat.toFixed(8); m.querySelector('#kpLng').value=p.lng.toFixed(8); showConv();
+    };
+    m.querySelector('#kpGo').onclick=()=>{
+      const r=knownFromForm(); const er=m.querySelector('#kpErr');
+      if(r.err){ er.textContent=r.err; return; }
+      er.textContent='';
+      const last=gpsBuffer[gpsBuffer.length-1];
+      if(last){ const d=gpsDistanceMeters(last.lat,last.lng,r.lat,r.lng);
+        if(d>100 && !confirm(`입력한 좌표가 지금 GPS 위치와 ${d>=1000?(d/1000).toFixed(1)+'km':Math.round(d)+'m'} 떨어져 있어요.\n좌표 형식, 원점, X(북)·Y(동)가 바뀌지 않았는지 확인하세요.\n그래도 진행할까요?`)) return; }
+      const name=m.querySelector('#kpName').value.trim();
+      // 기준점 목록에 저장 (같은 이름이나 1cm 이내 좌표면 갱신)
+      const pts=knownPts().filter(p=>!(name&&p.name===name) && gpsDistanceMeters(p.lat,p.lng,r.lat,r.lng)>0.01);
+      pts.unshift({name,lat:r.lat,lng:r.lng,saved:Date.now()});
+      try{ localStorage.setItem(KNOWN_PTS_KEY,JSON.stringify(pts.slice(0,50))); }catch(e){}
+      close();
+      const purpose=m.dataset.purpose;
+      const sec=Math.max(KNOWN_MIN_SEC,preciseSec());
+      document.getElementById('closeSettingsBtn')?.click();
+      setTimeout(()=>startGpsCollection({known:{lat:r.lat,lng:r.lng,name,purpose},sec}),250);
+    };
+  }
+  m.dataset.purpose=purpose;
+  const sec=Math.max(KNOWN_MIN_SEC,preciseSec());
+  m.querySelector('#kpTitle').innerHTML=purpose==='check'?'<i class="fa-solid fa-bullseye" style="color:#0f766e"></i> 실제 오차 확인':'<i class="fa-solid fa-keyboard" style="color:#7c3aed"></i> 좌표로 기준점 보정';
+  m.querySelector('#kpGuide').innerHTML=(purpose==='check'
+    ?'좌표를 정확히 아는 지점(국토지리정보원 <b>통합기준점</b>, 측량된 맨홀 등) 위에 서서 재면, 이 휴대폰이 <b>실제로 몇 m 틀리는지</b> 기록해요. 보정은 바꾸지 않아요.'
+    :'좌표를 정확히 아는 지점(국토지리정보원 <b>통합기준점</b>, 측량된 맨홀 등) 위에 서서 재면, GPS가 밀린 만큼을 계산해 <b>이후 30분·1km 이내 측정</b>에 자동으로 보정해요. 지도로 맞추는 것보다 정확해요.')
+    +`<br>좌표를 넣고 <b>측정 시작</b>을 누른 뒤 <b>${sec}초 동안 움직이지 마세요</b>. 통합기준점 좌표는 국토정보플랫폼(map.ngii.go.kr)의 기준점 조회에서 볼 수 있어요.`;
+  const go=m.querySelector('#kpGo'); go.textContent=`측정 시작 (${sec}초)`; go.style.background=purpose==='check'?'#0f766e':'#7c3aed';
+  const pts=knownPts(); const sel=m.querySelector('#kpSaved');
+  m.querySelector('#kpSavedRow').style.display=pts.length?'block':'none';
+  sel.innerHTML='<option value="">직접 입력</option>'+pts.map((p,i)=>`<option value="${i}">${esc(p.name||'이름 없음')} (${p.lat.toFixed(6)}, ${p.lng.toFixed(6)})</option>`).join('');
+  m.querySelector('#kpErr').textContent='';
+  const f=localStorage.getItem(KNOWN_FMT_KEY)||'deg'; m.querySelector('#kpFmt').value=f; m.querySelector('#kpFmt').onchange();
+  // TM 원점은 지금 위치 경도로 미리 고름
+  const last=gpsBuffer[gpsBuffer.length-1]; m.querySelector('#kpZone').value=last?String(TMC.zoneOf(last.lng)):(localStorage.getItem('depth_known_zone')||'5186');
+  m.style.display='flex';
+}
+
+function finishKnownMeasure(r,k){
+  const k0=Math.cos(k.lat*Math.PI/180);
+  const dn=(r.lat-k.lat)*111320, de=(r.lng-k.lng)*111320*k0;      // GPS가 실제보다 밀린 방향(+북, +동)
+  const err=Math.hypot(dn,de);
+  const prev=refActiveFor(r.lat,r.lng);
+  let errCorr=null;
+  if(k.purpose==='check' && prev){ const o=offsetLatLng(r.lat,r.lng,prev.dn,prev.de); errCorr=gpsDistanceMeters(o.lat,o.lng,k.lat,k.lng); }
+  const dir=(v,p,n)=>`${v>=0?p:n} ${Math.abs(v).toFixed(1)}m`;
+  const rec={time:new Date().toLocaleString('ko-KR'),ts:Date.now(),purpose:k.purpose,name:k.name||'',kLat:k.lat,kLng:k.lng,
+    mLat:r.lat,mLng:r.lng,err:Math.round(err*100)/100,dn:Math.round(dn*100)/100,de:Math.round(de*100)/100,
+    errCorr:errCorr==null?null:Math.round(errCorr*100)/100,refName:prev&&errCorr!=null?(prev.name||(prev.src==='coord'?'좌표 기준점':'지도 기준점')):'',
+    est:r.accuracy,samples:r.count,sats:gpsSource==='chip'?gnss.used:'',l5:gpsSource==='chip'&&!!gnss.l5used,sec:measurePrecise,src:gpsSource};
+  const log=accLog(); log.push(rec); saveAccLog(log);
+  const s=document.getElementById('gpsStatus');
+  gpsStatusHold=Date.now()+30000;
+  if(k.purpose==='ref'){
+    localStorage.setItem(REF_KEY,JSON.stringify({dn:Math.round(-dn*10)/10,de:Math.round(-de*10)/10,lat:k.lat,lng:k.lng,acc:r.accuracy,time:Date.now(),src:'coord',name:k.name||''}));
+    resetGpsFix(); updateRefInfo();
+    if(s){ s.innerHTML=`좌표 기준점 보정 완료 · GPS가 실제보다 <b>${dir(dn,'북','남')} · ${dir(de,'동','서')}</b> (${err.toFixed(1)}m) 밀려 있었어요<br><span style="font-size:12px;font-weight:500">이후 30분·1km 이내 측정을 그만큼 되돌려 보정합니다</span>`; s.style.color='#7c3aed'; }
+    showToast(`좌표 기준점 보정 적용: 실제 오차 ${err.toFixed(1)}m`,'success');
+  }else{
+    resetGpsFix();
+    if(s){ s.innerHTML=`실제 오차 <b>${err.toFixed(1)}m</b> (${dir(dn,'북','남')} · ${dir(de,'동','서')}) · 앱 추정 ±${r.accuracy}m`
+      +(errCorr!=null?`<br><span style="font-size:12px;font-weight:600;color:#7c3aed">기준점 보정 적용 시 ${errCorr.toFixed(1)}m</span>`:'')
+      +`<br><span style="font-size:12px;font-weight:500">설정 → 실제 오차 확인 기록에 저장됨</span>`; s.style.color='#0f766e'; }
+    showToast(`실제 오차 ${err.toFixed(1)}m`+(errCorr!=null?` · 보정 후 ${errCorr.toFixed(1)}m`:''),'success');
+  }
+}
+
+function renderAccChecks(){
+  const box=document.getElementById('accCheckBox'); if(!box) return;
+  const log=accLog();
+  if(!log.length){ box.innerHTML='실제 오차 확인 기록 없음 · 좌표를 아는 지점에서 <b>실제 오차 확인</b>을 눌러 보세요'; return; }
+  const errs=log.map(r=>r.err), avg=errs.reduce((a,b)=>a+b,0)/errs.length, mx=Math.max(...errs);
+  const cor=log.filter(r=>r.errCorr!=null), avgC=cor.length?cor.reduce((a,r)=>a+r.errCorr,0)/cor.length:null;
+  const rows=log.slice(-5).reverse().map(r=>`<div style="padding:3px 0;border-top:1px solid #eef2f7">${esc(r.time)} · ${esc(r.name||'이름 없음')}${r.purpose==='ref'?' (보정)':''} · <b>${r.err.toFixed(1)}m</b>${r.errCorr!=null?` · 보정 후 <b style="color:#7c3aed">${r.errCorr.toFixed(1)}m</b>`:''} · 추정 ±${r.est}m</div>`).join('');
+  box.innerHTML=`<div style="font-weight:700;color:#0f766e">실제 오차 확인 ${log.length}건 · 평균 ${avg.toFixed(1)}m · 최대 ${mx.toFixed(1)}m${avgC!=null?` · 보정 후 평균 ${avgC.toFixed(1)}m`:''}</div>${rows}
+  <div style="display:flex;gap:6px;margin-top:6px"><button type="button" id="accXls" style="flex:1;padding:7px;border-radius:8px;border:1px solid #0f766e;color:#0f766e;background:#fff;font-weight:700">엑셀로 저장</button>
+  <button type="button" id="accClr" style="padding:7px 10px;border-radius:8px;border:1px solid #d1d5db;color:#64748b;background:#fff;font-weight:700">기록 지우기</button></div>`;
+  box.querySelector('#accXls').onclick=exportAccChecks;
+  box.querySelector('#accClr').onclick=()=>{ if(confirm(`실제 오차 확인 기록 ${log.length}건을 지울까요?`)){ saveAccLog([]); localStorage.removeItem(ACC_LOG_KEY); renderAccChecks(); } };
+}
+function exportAccChecks(){
+  const log=accLog(); if(!log.length){ showToast('기록이 없습니다.','warn'); return; }
+  const H=['측정일시','용도','기준점 이름','기준점 위도','기준점 경도','측정 위도','측정 경도','실제 오차_m','북쪽 오차_m','동쪽 오차_m','보정 후 오차_m','적용된 보정','앱 추정 정확도_m','사용 샘플','위성 수','L1+L5','측정 시간_초','측위방식'];
+  const aoa=[H].concat(log.map(r=>[r.time,r.purpose==='ref'?'보정':'오차 확인',r.name,r.kLat,r.kLng,r.mLat,r.mLng,r.err,r.dn,r.de,r.errCorr==null?'':r.errCorr,r.refName||'',r.est,r.samples,r.sats,r.l5?'사용':'',r.sec,r.src==='chip'?'GPS칩':r.src==='web'?'혼합측위':'']));
+  const errs=log.map(r=>r.err);
+  aoa.push([]); aoa.push(['건수',log.length]); aoa.push(['평균 오차_m',Math.round(errs.reduce((a,b)=>a+b,0)/errs.length*100)/100]); aoa.push(['최대 오차_m',Math.max(...errs)]);
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  for(let C=0;C<H.length;C++){ const c=ws[XLSX.utils.encode_cell({r:0,c:C})]; if(c) c.s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{patternType:'solid',fgColor:{rgb:'0F766E'}},alignment:{horizontal:'center'}}; }
+  for(let R=1;R<=log.length;R++) [3,4,5,6].forEach(C=>{ const c=ws[XLSX.utils.encode_cell({r:R,c:C})]; if(c&&c.t==='n') c.z='0.00000000'; });
+  ws['!cols']=H.map((h,i)=>({wch:i===0?20:i===2?22:Math.max(9,h.length*2)}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'실제 오차 확인');
+  const d=new Date(), two=n=>String(n).padStart(2,'0');
+  XLSX.writeFile(wb,`GPS_실제오차확인_${d.getFullYear()}${two(d.getMonth()+1)}${two(d.getDate())}.xlsx`);
+}
 </script>
 <script>
 /* ── 지역별 엑셀 · 불러오기(합치기) · 작업 목록 ──
@@ -2419,7 +2633,8 @@ function refreshSettingsInfo(){
   refreshVwStatus();
   const rs0=document.getElementById('refStatus');
   if(rs0){ const r=refActiveFor(null);
-    rs0.innerHTML=r?`<span class="text-purple-700 font-bold">적용 중</span> · ${refText(r)} 이동 · 남은 ${Math.max(0,Math.ceil((REF_TTL_MS-(Date.now()-r.time))/60000))}분`:'적용 중인 보정 없음';
+    rs0.innerHTML=r?`<span class="text-purple-700 font-bold">적용 중</span> · ${r.src==='coord'?'좌표 기준점'+(r.name?' '+esc(r.name):''):'지도 기준점'} · ${refText(r)} 이동 · 남은 ${Math.max(0,Math.ceil((REF_TTL_MS-(Date.now()-r.time))/60000))}분`:'적용 중인 보정 없음';
+    if(typeof renderAccChecks==='function') renderAccChecks();
     document.getElementById('refClearBtn').disabled=!r; document.getElementById('refClearBtn').style.opacity=r?'1':'.4'; }
   const ab=document.getElementById('settingsAutoBackup');
   if(ab){ const has=!!(window.SimdoAndroid&&SimdoAndroid.autoBackup); ab.style.display=has?'block':'none';
@@ -2474,6 +2689,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   ps.onchange=()=>{ localStorage.setItem(PRECISE_KEY,ps.value); showToast(ps.value==='0'?'빠른 측정으로 변경':'정밀 '+ps.value+'초 측정으로 변경 (측정 중 움직이지 마세요)','info'); };
   document.getElementById('refStartBtn').onclick=()=>{ document.getElementById('closeSettingsBtn').click(); setTimeout(startRefCorrection,250); };
   document.getElementById('refClearBtn').onclick=clearRefCorrection;
+  document.getElementById('refCoordBtn').onclick=()=>openKnownPoint('ref');
+  document.getElementById('accCheckBtn').onclick=()=>openKnownPoint('check');
   if(window.SimdoAndroid&&SimdoAndroid.setFullTracking){
     document.getElementById('fullTrackRow').style.display='block';
     document.getElementById('diagRow').style.display='block';
